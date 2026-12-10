@@ -1,0 +1,349 @@
+openapi: 3.0.3
+info:
+  title: EC Site API
+  description: |
+    ECサイト向け API のスケルトン。
+    - PRD の受入と対応する operation だけを埋める
+    - エラー形・認証方式はプロジェクトで1つに固定してから増やす
+  version: 0.1.0
+
+servers:
+  - url: https://api.example.com
+    description: 本番（Cloud Run 経由・LB 配下）
+  - url: http://localhost:8080
+    description: ローカル
+
+tags:
+  - name: Health
+  - name: Products
+  - name: Cart
+  - name: Orders
+  - name: Auth
+  - name: Admin
+
+paths:
+  /api/health:
+    get:
+      tags: [Health]
+      summary: 疎通確認
+      operationId: getHealth
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+  /api/products:
+    get:
+      tags: [Products]
+      summary: 商品一覧
+      operationId: listProducts
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: perPage
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductList"
+
+  /api/products/{productId}:
+    get:
+      tags: [Products]
+      summary: 商品詳細
+      operationId: getProduct
+      parameters:
+        - $ref: "#/components/parameters/ProductId"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/cart:
+    get:
+      tags: [Cart]
+      summary: カート取得
+      operationId: getCart
+      security: [{ cookieAuth: [] }]
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cart"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/cart/items:
+    post:
+      tags: [Cart]
+      summary: カートに追加
+      operationId: addCartItem
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddCartItemRequest"
+      responses:
+        "200":
+          description: 更新後カート
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cart"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/orders:
+    get:
+      tags: [Orders]
+      summary: 自分の注文一覧
+      operationId: listMyOrders
+      security: [{ cookieAuth: [] }]
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Orders]
+      summary: 注文確定
+      operationId: createOrder
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrderRequest"
+      responses:
+        "201":
+          description: 注文作成
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: 在庫不足など状態衝突
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: inventory_insufficient
+                  message: 在庫が足りません
+
+  /api/orders/{orderId}:
+    get:
+      tags: [Orders]
+      summary: 注文詳細
+      operationId: getMyOrder
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: ログイン
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+      responses:
+        "200":
+          description: 成功（Set-Cookie でセッション発行する想定）
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/admin/orders:
+    get:
+      tags: [Admin]
+      summary: 管理者向け注文一覧
+      operationId: adminListOrders
+      security: [{ cookieAuth: [] }]
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: authToken
+      description: HttpOnly Cookie（方式はプロジェクトで固定）
+
+  parameters:
+    ProductId:
+      name: productId
+      in: path
+      required: true
+      schema: { type: string }
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema: { type: string }
+
+  responses:
+    Unauthorized:
+      description: 未認証
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: 権限不足
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: 見つからない
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, example: inventory_insufficient }
+            message: { type: string }
+
+    Product:
+      type: object
+      required: [id, name, price, stock]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        price: { type: integer, description: 税込最小単位（例: 円） }
+        stock: { type: integer, minimum: 0 }
+        description: { type: string }
+
+    ProductList:
+      type: object
+      required: [items, page, perPage, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Product" }
+        page: { type: integer }
+        perPage: { type: integer }
+        total: { type: integer }
+
+    AddCartItemRequest:
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId: { type: string }
+        quantity: { type: integer, minimum: 1 }
+
+    CartItem:
+      type: object
+      required: [productId, name, unitPrice, quantity]
+      properties:
+        productId: { type: string }
+        name: { type: string }
+        unitPrice: { type: integer }
+        quantity: { type: integer, minimum: 1 }
+
+    Cart:
+      type: object
+      required: [items, totalPrice]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/CartItem" }
+        totalPrice: { type: integer }
+
+    CreateOrderRequest:
+      type: object
+      properties:
+        # MVP: カート内容から作成するなら空でも可。必要なら配送先などを追加
+        note: { type: string }
+
+    Order:
+      type: object
+      required: [id, status, items, totalPrice, createdAt]
+      properties:
+        id: { type: string }
+        status:
+          type: string
+          enum: [pending, paid, cancelled]
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/CartItem" }
+        totalPrice: { type: integer }
+        createdAt: { type: string, format: date-time }
+
+    OrderList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Order" }

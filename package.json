@@ -1,0 +1,20 @@
+{
+  "name": "planning-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "blume dev",
+    "build": "blume build",
+    "preview": "blume preview",
+    "validate": "blume validate",
+    "doctor": "blume doctor",
+    "docs:dev": "blume dev",
+    "docs:build": "blume build"
+  },
+  "dependencies": {
+    "blume": "^2.3.0"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}
